@@ -122,12 +122,19 @@ const game = {
   buttons: [],
   player: {
     x: 110,
-    y: GROUND_Y - 46,
-    width: 26,
-    height: 46,
-    speed: 200,
+    y: GROUND_Y - 48,
+    vx: 0,
+    vy: 0,
+    width: 28,
+    height: 48,
+    speed: 210,
+    sprintSpeed: 310,
+    jumpForce: -360,
+    gravity: 980,
+    grounded: true,
     facing: 1,
     walking: false,
+    animTime: 0,
   },
   particles: [],
   memories: [],
@@ -161,7 +168,12 @@ function loadLevel(index) {
   game.memories = level.memories.map((m) => ({ ...m, discovered: false }));
   game.activeMemory = null;
   game.player.x = 110;
+  game.player.y = GROUND_Y - game.player.height;
+  game.player.vx = 0;
+  game.player.vy = 0;
+  game.player.grounded = true;
   game.player.facing = 1;
+  game.player.animTime = 0;
   game.screen = "playing";
 }
 
@@ -334,11 +346,35 @@ function update(dt) {
   if (keys.has("ArrowLeft") || keys.has("KeyA")) move -= 1;
   if (keys.has("ArrowRight") || keys.has("KeyD")) move += 1;
 
+  const isSprinting = keys.has("ShiftLeft") || keys.has("ShiftRight");
+  const targetSpeed = isSprinting ? player.sprintSpeed : player.speed;
+
   player.walking = move !== 0;
   if (move !== 0) {
     player.facing = move;
-    player.x += move * player.speed * dt;
+    player.vx = move * targetSpeed;
+    player.x += player.vx * dt;
     player.x = Math.max(20, Math.min(width - player.width - 20, player.x));
+    player.animTime += dt * (isSprinting ? 12 : 8.5);
+  } else {
+    player.vx = 0;
+    player.animTime += dt * 2.2;
+  }
+
+  // Jump & gravity
+  if ((keys.has("ArrowUp") || keys.has("KeyW")) && player.grounded) {
+    player.vy = player.jumpForce;
+    player.grounded = false;
+  }
+
+  if (!player.grounded) {
+    player.vy += player.gravity * dt;
+    player.y += player.vy * dt;
+    if (player.y >= GROUND_Y - player.height) {
+      player.y = GROUND_Y - player.height;
+      player.vy = 0;
+      player.grounded = true;
+    }
   }
 
   if (game.activeMemory && getNearbyMemory() !== game.activeMemory) {
@@ -629,37 +665,101 @@ function drawMemories() {
 
 function drawPlayer() {
   const { player, elapsed } = game;
-  const bob = player.walking ? Math.abs(Math.sin(elapsed * 10)) * 2.5 : 0;
-  const px = player.x;
-  const py = player.y - bob;
+  const centerX = player.x + player.width / 2;
+  const baseY = player.y + player.height;
 
-  const lanternX = px + (player.facing > 0 ? player.width + 4 : -4);
-  const lanternY = py + 20;
-  const aura = ctx.createRadialGradient(lanternX, lanternY, 4, lanternX, lanternY, 85);
-  aura.addColorStop(0, "rgba(242, 193, 102, 0.32)");
-  aura.addColorStop(1, "rgba(242, 193, 102, 0)");
-  ctx.fillStyle = aura;
+  // Idle breathing vs. walking stride bob
+  const idleBob = Math.sin(player.animTime) * 1.4;
+  const walkBob = Math.abs(Math.sin(player.animTime)) * 3;
+  const bodyBob = player.walking && player.grounded ? walkBob : idleBob;
+
+  // Leg stride & lantern swing angles
+  const stride = player.walking ? Math.sin(player.animTime) * 6 : 0;
+  const lanternSwing = player.walking ? Math.sin(player.animTime) * 4 : Math.sin(elapsed * 2) * 1.2;
+  const capeSway = player.walking
+    ? -6 - Math.sin(player.animTime * 1.5) * 3
+    : -2 + Math.sin(elapsed * 1.8) * 1.5;
+
+  // Ground shadow
+  const shadowScale = player.grounded ? 1 : Math.max(0.45, 1 - (GROUND_Y - baseY) / 140);
+  ctx.fillStyle = "rgba(8, 12, 14, 0.45)";
   ctx.beginPath();
-  ctx.arc(lanternX, lanternY, 85, 0, Math.PI * 2);
+  ctx.ellipse(centerX, GROUND_Y + 2, 13 * shadowScale, 4 * shadowScale, 0, 0, Math.PI * 2);
   ctx.fill();
 
-  ctx.fillStyle = "#141d21";
+  ctx.save();
+  ctx.translate(centerX, baseY - bodyBob);
+  ctx.scale(player.facing, 1);
+
+  // Back leg
+  ctx.strokeStyle = "#162024";
+  ctx.lineWidth = 4;
+  ctx.lineCap = "round";
   ctx.beginPath();
-  ctx.moveTo(px + player.width / 2, py);
-  ctx.lineTo(px + player.width, py + player.height);
-  ctx.lineTo(px, py + player.height);
+  ctx.moveTo(-2, -14);
+  ctx.lineTo(-2 - stride, 0);
+  ctx.stroke();
+
+  // Front leg
+  ctx.strokeStyle = "#223036";
+  ctx.beginPath();
+  ctx.moveTo(2, -14);
+  ctx.lineTo(2 + stride, 0);
+  ctx.stroke();
+
+  // Flowing cloak / cape
+  ctx.fillStyle = "#1b2a2e";
+  ctx.beginPath();
+  ctx.moveTo(-4, -36);
+  ctx.quadraticCurveTo(-13 + capeSway, -20, -11 + capeSway, -8);
+  ctx.lineTo(9, -10);
+  ctx.lineTo(6, -34);
   ctx.closePath();
   ctx.fill();
 
-  ctx.fillStyle = "#1d292e";
+  // Scarf / collar accent
+  ctx.fillStyle = "#8c5a3c";
+  ctx.fillRect(-6, -35, 14, 5);
+
+  // Hood / head
+  ctx.fillStyle = "#223338";
   ctx.beginPath();
-  ctx.arc(px + player.width / 2, py + 9, 8, 0, Math.PI * 2);
+  ctx.arc(1, -40, 8, 0, Math.PI * 2);
   ctx.fill();
 
+  // Subtle glowing eye
+  ctx.fillStyle = "#f2c166";
+  ctx.fillRect(4, -41, 2, 2);
+
+  // Extended arm & lantern
+  const handX = 11 + lanternSwing * 0.4;
+  const handY = -22;
+  ctx.strokeStyle = "#223036";
+  ctx.lineWidth = 3;
+  ctx.beginPath();
+  ctx.moveTo(3, -30);
+  ctx.lineTo(handX, handY);
+  ctx.stroke();
+
+  // Lantern aura
+  const lanternX = handX + lanternSwing * 0.3;
+  const lanternY = handY + 5;
+  const flicker = 0.9 + Math.sin(elapsed * 9) * 0.1;
+  const aura = ctx.createRadialGradient(lanternX, lanternY, 3, lanternX, lanternY, 85 * flicker);
+  aura.addColorStop(0, "rgba(242, 193, 102, 0.34)");
+  aura.addColorStop(1, "rgba(242, 193, 102, 0)");
+  ctx.fillStyle = aura;
+  ctx.beginPath();
+  ctx.arc(lanternX, lanternY, 85 * flicker, 0, Math.PI * 2);
+  ctx.fill();
+
+  // Lantern body
   ctx.fillStyle = "#f2c166";
   ctx.beginPath();
-  ctx.arc(lanternX, lanternY, 3, 0, Math.PI * 2);
+  ctx.arc(lanternX, lanternY, 3.2, 0, Math.PI * 2);
   ctx.fill();
+
+  ctx.restore();
 }
 
 function drawHUD() {
