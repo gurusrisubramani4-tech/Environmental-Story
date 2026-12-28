@@ -275,6 +275,7 @@ const game = {
   transitionAlpha: 1,
   muted: false,
   burstParticles: [],
+  notification: null,
   journalOpen: false,
   keys: new Set(),
   activeMemory: null,
@@ -343,6 +344,7 @@ function loadLevel(index) {
   game.score = 0;
   game.transitionAlpha = 1;
   game.burstParticles = [];
+  game.notification = null;
   game.player.x = 90;
   game.player.y = GROUND_Y - game.player.height;
   game.player.vx = 0;
@@ -601,6 +603,10 @@ function handleKeyDown(event) {
           item.discovered = true;
           const bonus = item.requiresClueId ? 150 : nearby.isMemory ? 100 : 50;
           game.score += bonus;
+          game.notification = {
+            text: `Discovered: ${item.title} (+${bonus} pts)`,
+            timer: 2.6,
+          };
 
           playSound(nearby.isMemory ? "memory" : "fragment");
           spawnBurst(item.x, item.y - 10, nearby.isMemory ? "242, 193, 102" : "109, 227, 214");
@@ -676,7 +682,10 @@ function rectsOverlap(a, b) {
 
 function update(dt) {
   game.elapsed += dt;
-  if (game.transitionAlpha > 0) {
+  if (game.notification) {
+    game.notification.timer -= dt;
+    if (game.notification.timer <= 0) game.notification = null;
+  }
     game.transitionAlpha = Math.max(0, game.transitionAlpha - dt * 1.8);
   }
 
@@ -1593,8 +1602,18 @@ function drawHUD() {
 
     ctx.fillStyle = "#f2c166";
     ctx.font = "600 13px system-ui, sans-serif";
-    ctx.fillText("Press R or Enter to Retry  •  Esc for Menu", cx, boxY + 96);
-    ctx.textAlign = "left";
+  if (game.notification && !game.journalOpen) {
+    const alpha = Math.min(1, game.notification.timer);
+    ctx.save();
+    ctx.textAlign = "center";
+    ctx.fillStyle = `rgba(10, 18, 26, ${0.88 * alpha})`;
+    ctx.fillRect(game.width / 2 - 190, game.height - 46, 380, 28);
+    ctx.strokeStyle = `rgba(109, 227, 214, ${0.75 * alpha})`;
+    ctx.strokeRect(game.width / 2 - 190, game.height - 46, 380, 28);
+    ctx.fillStyle = `rgba(232, 240, 235, ${alpha})`;
+    ctx.font = "600 13px system-ui, sans-serif";
+    ctx.fillText(game.notification.text, game.width / 2, game.height - 27);
+    ctx.restore();
   }
 }
 
@@ -1684,7 +1703,10 @@ function render() {
     drawMenuOverlay();
   }
 
-  if (game.transitionAlpha > 0) {
+  if (game.notification) {
+    game.notification.timer -= dt;
+    if (game.notification.timer <= 0) game.notification = null;
+  }
     ctx.fillStyle = `rgba(8, 14, 20, ${game.transitionAlpha})`;
     ctx.fillRect(0, 0, game.width, game.height);
   }
