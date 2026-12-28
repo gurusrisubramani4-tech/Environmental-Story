@@ -121,7 +121,7 @@ const game = {
   activeMemory: null,
   buttons: [],
   player: {
-    x: 110,
+    x: 90,
     y: GROUND_Y - 48,
     vx: 0,
     vy: 0,
@@ -129,7 +129,7 @@ const game = {
     height: 48,
     speed: 210,
     sprintSpeed: 310,
-    jumpForce: -360,
+    jumpForce: -380,
     gravity: 980,
     grounded: true,
     facing: 1,
@@ -138,6 +138,11 @@ const game = {
   },
   particles: [],
   memories: [],
+  colliders: [
+    { type: "wall", x: 355, y: GROUND_Y - 52, w: 34, h: 52 },
+    { type: "furniture", x: 430, y: GROUND_Y - 28, w: 58, h: 28 },
+    { type: "block", x: 645, y: GROUND_Y - 44, w: 46, h: 44 },
+  ],
   ruins: [
     { type: "pillar", x: 170, w: 34, h: 190, broken: true },
     { type: "arch", x: 470, w: 150, h: 210 },
@@ -323,6 +328,15 @@ function handleMouseClick(event) {
   }
 }
 
+function rectsOverlap(a, b) {
+  return (
+    a.x < b.x + b.w &&
+    a.x + a.w > b.x &&
+    a.y < b.y + b.h &&
+    a.y + a.h > b.y
+  );
+}
+
 function update(dt) {
   game.elapsed += dt;
 
@@ -341,7 +355,7 @@ function update(dt) {
 
   if (game.screen !== "playing") return;
 
-  const { player, keys, width } = game;
+  const { player, keys, width, colliders } = game;
   let move = 0;
   if (keys.has("ArrowLeft") || keys.has("KeyA")) move -= 1;
   if (keys.has("ArrowRight") || keys.has("KeyD")) move += 1;
@@ -354,11 +368,25 @@ function update(dt) {
     player.facing = move;
     player.vx = move * targetSpeed;
     player.x += player.vx * dt;
-    player.x = Math.max(20, Math.min(width - player.width - 20, player.x));
     player.animTime += dt * (isSprinting ? 12 : 8.5);
   } else {
     player.vx = 0;
     player.animTime += dt * 2.2;
+  }
+
+  // Horizontal boundary detection
+  player.x = Math.max(20, Math.min(width - player.width - 20, player.x));
+
+  // Horizontal collision with walls, furniture, and objects
+  for (const obj of colliders) {
+    const pRect = { x: player.x, y: player.y, w: player.width, h: player.height };
+    if (rectsOverlap(pRect, obj)) {
+      if (player.vx > 0) {
+        player.x = obj.x - player.width;
+      } else if (player.vx < 0) {
+        player.x = obj.x + obj.w;
+      }
+    }
   }
 
   // Jump & gravity
@@ -367,14 +395,33 @@ function update(dt) {
     player.grounded = false;
   }
 
-  if (!player.grounded) {
-    player.vy += player.gravity * dt;
-    player.y += player.vy * dt;
-    if (player.y >= GROUND_Y - player.height) {
-      player.y = GROUND_Y - player.height;
-      player.vy = 0;
-      player.grounded = true;
+  player.vy += player.gravity * dt;
+  player.y += player.vy * dt;
+  player.grounded = false;
+
+  // Vertical collision with environmental objects
+  for (const obj of colliders) {
+    const pRect = { x: player.x, y: player.y, w: player.width, h: player.height };
+    if (rectsOverlap(pRect, obj)) {
+      if (player.vy > 0) {
+        player.y = obj.y - player.height;
+        player.vy = 0;
+        player.grounded = true;
+      } else if (player.vy < 0) {
+        player.y = obj.y + obj.h;
+        player.vy = 0;
+      }
     }
+  }
+
+  // Ground & top boundary detection
+  if (player.y >= GROUND_Y - player.height) {
+    player.y = GROUND_Y - player.height;
+    player.vy = 0;
+    player.grounded = true;
+  } else if (player.y < 0) {
+    player.y = 0;
+    player.vy = 0;
   }
 
   if (game.activeMemory && getNearbyMemory() !== game.activeMemory) {
@@ -625,6 +672,32 @@ function drawMenuOverlay() {
   drawButtons();
 }
 
+function drawColliders() {
+  for (const obj of game.colliders) {
+    if (obj.type === "wall") {
+      ctx.fillStyle = "#2b3b3a";
+      ctx.fillRect(obj.x, obj.y, obj.w, obj.h);
+      ctx.fillStyle = "#3f5754";
+      ctx.fillRect(obj.x, obj.y, obj.w, 6);
+      ctx.fillStyle = "#3c5e49";
+      ctx.fillRect(obj.x + 4, obj.y + 16, obj.w - 8, 5);
+    } else if (obj.type === "furniture") {
+      // Ancient stone bench / altar
+      ctx.fillStyle = "#364744";
+      ctx.fillRect(obj.x, obj.y, obj.w, 8);
+      ctx.fillStyle = "#283634";
+      ctx.fillRect(obj.x + 6, obj.y + 8, 10, obj.h - 8);
+      ctx.fillRect(obj.x + obj.w - 16, obj.y + 8, 10, obj.h - 8);
+    } else {
+      // Weathered stone block
+      ctx.fillStyle = "#2d3e3c";
+      ctx.fillRect(obj.x, obj.y, obj.w, obj.h);
+      ctx.strokeStyle = "#415956";
+      ctx.strokeRect(obj.x, obj.y, obj.w, obj.h);
+    }
+  }
+}
+
 function drawMemories() {
   const nearby = getNearbyMemory();
 
@@ -807,6 +880,7 @@ function render() {
   drawParticles();
 
   if (game.screen === "playing") {
+    drawColliders();
     drawMemories();
     drawPlayer();
     drawHUD();
