@@ -569,13 +569,19 @@ function handleKeyDown(event) {
 
   if (game.levelFailed) return;
 
-  if (game.levelCompleted && event.code === "Enter") {
-    if (game.currentLevelIndex + 1 < LEVELS.length) {
-      loadLevel(game.currentLevelIndex + 1);
-    } else {
-      switchScreen("title");
+  if (game.levelCompleted) {
+    if (event.code === "Enter") {
+      if (game.currentLevelIndex + 1 < LEVELS.length) {
+        loadLevel(game.currentLevelIndex + 1);
+      } else {
+        switchScreen("title");
+      }
+      return;
     }
-    return;
+    if (event.code === "KeyR") {
+      loadLevel(game.currentLevelIndex);
+      return;
+    }
   }
 
   if (event.code === "KeyE" || event.code === "Space") {
@@ -1536,12 +1542,15 @@ function drawHUD() {
 
   if (game.levelCompleted && !game.journalOpen) {
     const cx = game.width / 2;
-    const boxW = 460;
-    const boxH = 110;
+    const boxW = 520;
+    const boxH = 210;
     const boxX = cx - boxW / 2;
-    const boxY = game.height - 145;
+    const boxY = game.height / 2 - boxH / 2;
 
-    ctx.fillStyle = "rgba(10, 18, 26, 0.94)";
+    ctx.fillStyle = "rgba(8, 12, 18, 0.72)";
+    ctx.fillRect(0, 0, game.width, game.height);
+
+    ctx.fillStyle = "rgba(10, 18, 26, 0.96)";
     ctx.fillRect(boxX, boxY, boxW, boxH);
     ctx.strokeStyle = "#6de3d6";
     ctx.lineWidth = 2;
@@ -1550,34 +1559,48 @@ function drawHUD() {
 
     ctx.textAlign = "center";
     ctx.fillStyle = "#6de3d6";
-    ctx.font = "700 18px Georgia, serif";
-    ctx.fillText("Region Complete — All Fragments Discovered!", cx, boxY + 34);
+    ctx.font = "700 22px Georgia, serif";
+    ctx.fillText(`${level.name} — Victory!`, cx, boxY + 38);
 
-    const hasNext = game.currentLevelIndex + 1 < LEVELS.length;
+    ctx.fillStyle = "#f2c166";
+    ctx.font = "600 16px Georgia, serif";
+    ctx.fillText(`Final Score: ${game.score} pts`, cx, boxY + 70);
+
     ctx.fillStyle = "#e8f0eb";
     ctx.font = "14px system-ui, sans-serif";
     ctx.fillText(
+      `Collected: ${discoveredMemories}/${game.memories.length} Memories  •  ${discoveredFragments}/${game.interactables.length} Story Fragments`,
+      cx,
+      boxY + 100
+    );
+
+    const hasNext = game.currentLevelIndex + 1 < LEVELS.length;
+    ctx.fillStyle = "#9cb3a8";
+    ctx.font = "13px system-ui, sans-serif";
+    ctx.fillText(
       hasNext
         ? `Unlocked: ${LEVELS[game.currentLevelIndex + 1].name}`
-        : "You have uncovered every echo in the ancient ruins!",
+        : "All ancient ruins explored!",
       cx,
-      boxY + 62
+      boxY + 132
     );
 
     ctx.fillStyle = "#f2c166";
     ctx.font = "600 13px system-ui, sans-serif";
     ctx.fillText(
-      hasNext ? "Press Enter to continue to the next region" : "Press Enter to return to Title",
+      hasNext
+        ? "Press Enter to Continue  •  R to Retry  •  Esc for Menu"
+        : "Press Enter for Title  •  R to Retry",
       cx,
-      boxY + 88
+      boxY + 178
     );
     ctx.textAlign = "left";
   }
 
   if (game.levelFailed) {
     const cx = game.width / 2;
-    const boxW = 460;
-    const boxH = 120;
+    const boxW = 500;
+    const boxH = 190;
     const boxX = cx - boxW / 2;
     const boxY = game.height / 2 - boxH / 2;
 
@@ -1596,12 +1619,23 @@ function drawHUD() {
     ctx.font = "700 22px Georgia, serif";
     ctx.fillText("Time Expired — Lost in the Ruins", cx, boxY + 40);
 
+    ctx.fillStyle = "#f2c166";
+    ctx.font = "600 15px Georgia, serif";
+    ctx.fillText(`Final Score: ${game.score} pts`, cx, boxY + 72);
+
     ctx.fillStyle = "#e8f0eb";
     ctx.font = "14px system-ui, sans-serif";
-    ctx.fillText("The aqueduct's shifting stones sealed the passage.", cx, boxY + 68);
+    ctx.fillText(
+      `Collected: ${discoveredMemories}/${game.memories.length} Memories  •  ${discoveredFragments}/${game.interactables.length} Story Fragments`,
+      cx,
+      boxY + 102
+    );
 
     ctx.fillStyle = "#f2c166";
     ctx.font = "600 13px system-ui, sans-serif";
+    ctx.fillText("Press R or Enter to Retry  •  Esc for Menu", cx, boxY + 154);
+    ctx.textAlign = "left";
+  }
   if (game.notification && !game.journalOpen) {
     const alpha = Math.min(1, game.notification.timer);
     ctx.save();
