@@ -183,9 +183,9 @@ const game = {
     },
   ],
   colliders: [
-    { type: "wall", x: 355, y: GROUND_Y - 52, w: 34, h: 52 },
-    { type: "furniture", x: 430, y: GROUND_Y - 28, w: 58, h: 28 },
-    { type: "block", x: 645, y: GROUND_Y - 44, w: 46, h: 44 },
+    { type: "wall", x: 355, y: GROUND_Y - 36, w: 34, h: 36 },
+    { type: "furniture", x: 430, y: GROUND_Y - 24, w: 58, h: 24 },
+    { type: "block", x: 645, y: GROUND_Y - 32, w: 46, h: 32 },
   ],
   ruins: [
     { type: "pillar", x: 170, w: 34, h: 190, broken: true },
