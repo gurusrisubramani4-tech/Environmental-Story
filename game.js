@@ -3,14 +3,123 @@ const ctx = canvas.getContext("2d");
 
 const GROUND_Y = 420;
 
+const LEVELS = [
+  {
+    id: 1,
+    name: "Sunken Courtyard",
+    subtitle: "Overgrown pillars & first echoes",
+    skyTop: "#0b131e",
+    skyMid: "#172a33",
+    skyBot: "#2a413e",
+    memories: [
+      {
+        id: 1,
+        x: 280,
+        y: GROUND_Y - 24,
+        title: "Sunken Observatory",
+        text: "The astrolabe still points to a constellation that vanished centuries ago.",
+        discovered: false,
+      },
+      {
+        id: 2,
+        x: 560,
+        y: GROUND_Y - 24,
+        title: "Whispering Arch",
+        text: "Carved into the lintel: 'We leave our lanterns lit for those who walk after.'",
+        discovered: false,
+      },
+      {
+        id: 3,
+        x: 820,
+        y: GROUND_Y - 24,
+        title: "Root-Bound Altar",
+        text: "A faint warmth lingers in the stone—an echo of the last keeper's vow.",
+        discovered: false,
+      },
+    ],
+  },
+  {
+    id: 2,
+    name: "Whispering Aqueduct",
+    subtitle: "Mist-veiled arches & fallen cisterns",
+    skyTop: "#0e1120",
+    skyMid: "#1d263b",
+    skyBot: "#2b3d47",
+    memories: [
+      {
+        id: 1,
+        x: 240,
+        y: GROUND_Y - 24,
+        title: "Dry Basin",
+        text: "Silver coins rest in the dust, offerings for rains that never returned.",
+        discovered: false,
+      },
+      {
+        id: 2,
+        x: 520,
+        y: GROUND_Y - 24,
+        title: "Gatekeeper's Niche",
+        text: "A rusted key hangs beside a ledger of names washed away by time.",
+        discovered: false,
+      },
+      {
+        id: 3,
+        x: 790,
+        y: GROUND_Y - 24,
+        title: "Echoing Conduit",
+        text: "Pressing an ear to the stone, you hear distant water—or distant voices.",
+        discovered: false,
+      },
+    ],
+  },
+  {
+    id: 3,
+    name: "Root-Bound Sanctum",
+    subtitle: "Heart of the ancient temple",
+    skyTop: "#130f1c",
+    skyMid: "#231e33",
+    skyBot: "#2e3638",
+    memories: [
+      {
+        id: 1,
+        x: 260,
+        y: GROUND_Y - 24,
+        title: "The First Seal",
+        text: "Roots of the great canopy cradle the shattered seal of the founders.",
+        discovered: false,
+      },
+      {
+        id: 2,
+        x: 540,
+        y: GROUND_Y - 24,
+        title: "Hall of Lanterns",
+        text: "Hundreds of unlit braziers wait for a single spark to remember.",
+        discovered: false,
+      },
+      {
+        id: 3,
+        x: 840,
+        y: GROUND_Y - 24,
+        title: "Heartstone",
+        text: "The final memory hums softly: 'Nothing is truly lost while someone seeks it.'",
+        discovered: false,
+      },
+    ],
+  },
+];
+
 const game = {
   width: canvas.width,
   height: canvas.height,
   lastTime: 0,
   elapsed: 0,
   running: false,
+  screen: "title", // "title" | "levels" | "instructions" | "credits" | "playing"
+  selectedIndex: 0,
+  currentLevelIndex: 0,
   keys: new Set(),
   activeMemory: null,
+  buttons: [],
   player: {
     x: 110,
     y: GROUND_Y - 46,
@@ -21,32 +130,7 @@ const game = {
     walking: false,
   },
   particles: [],
-  memories: [
-    {
-      id: 1,
-      x: 280,
-      y: GROUND_Y - 24,
-      title: "Sunken Observatory",
-      text: "The astrolabe still points to a constellation that vanished centuries ago.",
-      discovered: false,
-    },
-    {
-      id: 2,
-      x: 560,
-      y: GROUND_Y - 24,
-      title: "Whispering Arch",
-      text: "Carved into the lintel: 'We leave our lanterns lit for those who walk after.'",
-      discovered: false,
-    },
-    {
-      id: 3,
-      x: 820,
-      y: GROUND_Y - 24,
-      title: "Root-Bound Altar",
-      text: "A faint warmth lingers in the stone—an echo of the last keeper's vow.",
-      discovered: false,
-    },
-  ],
+  memories: [],
   ruins: [
     { type: "pillar", x: 170, w: 34, h: 190, broken: true },
     { type: "arch", x: 470, w: 150, h: 210 },
@@ -71,6 +155,79 @@ function createParticles(count) {
   return list;
 }
 
+function loadLevel(index) {
+  game.currentLevelIndex = index;
+  const level = LEVELS[index];
+  game.memories = level.memories.map((m) => ({ ...m, discovered: false }));
+  game.activeMemory = null;
+  game.player.x = 110;
+  game.player.facing = 1;
+  game.screen = "playing";
+}
+
+function getScreenButtons() {
+  const cx = game.width / 2;
+
+  if (game.screen === "title") {
+    const w = 240;
+    const h = 44;
+    const startY = 230;
+    const gap = 14;
+    return [
+      { label: "Start Game", x: cx - w / 2, y: startY, w, h, action: () => loadLevel(0) },
+      { label: "Level Selection", x: cx - w / 2, y: startY + (h + gap), w, h, action: () => switchScreen("levels") },
+      { label: "Instructions", x: cx - w / 2, y: startY + (h + gap) * 2, w, h, action: () => switchScreen("instructions") },
+      { label: "Credits", x: cx - w / 2, y: startY + (h + gap) * 3, w, h, action: () => switchScreen("credits") },
+    ];
+  }
+
+  if (game.screen === "levels") {
+    const w = 360;
+    const h = 54;
+    const startY = 165;
+    const gap = 16;
+    const list = LEVELS.map((lvl, idx) => ({
+      label: `${lvl.id}. ${lvl.name}`,
+      sublabel: lvl.subtitle,
+      x: cx - w / 2,
+      y: startY + idx * (h + gap),
+      w,
+      h,
+      action: () => loadLevel(idx),
+    }));
+    list.push({
+      label: "Back to Title",
+      x: cx - 100,
+      y: startY + LEVELS.length * (h + gap) + 12,
+      w: 200,
+      h: 40,
+      action: () => switchScreen("title"),
+    });
+    return list;
+  }
+
+  if (game.screen === "instructions" || game.screen === "credits") {
+    return [
+      {
+        label: "Back to Title",
+        x: cx - 100,
+        y: 410,
+        w: 200,
+        h: 42,
+        action: () => switchScreen("title"),
+      },
+    ];
+  }
+
+  return [];
+}
+
+function switchScreen(screenName) {
+  game.screen = screenName;
+  game.selectedIndex = 0;
+  game.buttons = getScreenButtons();
+}
+
 function getNearbyMemory() {
   const playerCenter = game.player.x + game.player.width / 2;
   return game.memories.find((m) => Math.abs(playerCenter - m.x) < 48) || null;
@@ -78,6 +235,27 @@ function getNearbyMemory() {
 
 function handleKeyDown(event) {
   game.keys.add(event.code);
+
+  if (game.screen !== "playing") {
+    const buttons = game.buttons;
+    if (buttons.length === 0) return;
+
+    if (event.code === "ArrowDown" || event.code === "KeyS") {
+      game.selectedIndex = (game.selectedIndex + 1) % buttons.length;
+    } else if (event.code === "ArrowUp" || event.code === "KeyW") {
+      game.selectedIndex = (game.selectedIndex - 1 + buttons.length) % buttons.length;
+    } else if (event.code === "Enter" || event.code === "Space") {
+      buttons[game.selectedIndex]?.action();
+    } else if (event.code === "Escape" && game.screen !== "title") {
+      switchScreen("title");
+    }
+    return;
+  }
+
+  if (event.code === "Escape") {
+    switchScreen("title");
+    return;
+  }
 
   if (event.code === "KeyE" || event.code === "Space") {
     const nearby = getNearbyMemory();
@@ -94,10 +272,64 @@ function handleKeyUp(event) {
   game.keys.delete(event.code);
 }
 
+function getCanvasCoords(event) {
+  const rect = canvas.getBoundingClientRect();
+  const scaleX = canvas.width / rect.width;
+  const scaleY = canvas.height / rect.height;
+  return {
+    x: (event.clientX - rect.left) * scaleX,
+    y: (event.clientY - rect.top) * scaleY,
+  };
+}
+
+function handleMouseMove(event) {
+  if (game.screen === "playing") {
+    canvas.style.cursor = "default";
+    return;
+  }
+
+  const pos = getCanvasCoords(event);
+  let hovering = false;
+  game.buttons.forEach((btn, idx) => {
+    if (pos.x >= btn.x && pos.x <= btn.x + btn.w && pos.y >= btn.y && pos.y <= btn.y + btn.h) {
+      game.selectedIndex = idx;
+      hovering = true;
+    }
+  });
+  canvas.style.cursor = hovering ? "pointer" : "default";
+}
+
+function handleMouseClick(event) {
+  if (game.screen === "playing") return;
+
+  const pos = getCanvasCoords(event);
+  for (const btn of game.buttons) {
+    if (pos.x >= btn.x && pos.x <= btn.x + btn.w && pos.y >= btn.y && pos.y <= btn.y + btn.h) {
+      btn.action();
+      break;
+    }
+  }
+}
+
 function update(dt) {
   game.elapsed += dt;
-  const { player, keys, width, particles } = game;
 
+  // Update floating spores / dust motes on all screens
+  for (const p of game.particles) {
+    p.x += (p.vx + Math.sin(game.elapsed * 0.8 + p.phase) * 6) * dt;
+    p.y += p.vy * dt;
+
+    if (p.y < -10) {
+      p.y = GROUND_Y - 4;
+      p.x = Math.random() * game.width;
+    }
+    if (p.x < 0) p.x = game.width;
+    if (p.x > game.width) p.x = 0;
+  }
+
+  if (game.screen !== "playing") return;
+
+  const { player, keys, width } = game;
   let move = 0;
   if (keys.has("ArrowLeft") || keys.has("KeyA")) move -= 1;
   if (keys.has("ArrowRight") || keys.has("KeyD")) move += 1;
@@ -109,37 +341,22 @@ function update(dt) {
     player.x = Math.max(20, Math.min(width - player.width - 20, player.x));
   }
 
-  // Close memory prompt if player walks away
   if (game.activeMemory && getNearbyMemory() !== game.activeMemory) {
     game.activeMemory = null;
-  }
-
-  // Update floating spores / dust motes
-  for (const p of particles) {
-    p.x += (p.vx + Math.sin(game.elapsed * 0.8 + p.phase) * 6) * dt;
-    p.y += p.vy * dt;
-
-    if (p.y < -10) {
-      p.y = GROUND_Y - 4;
-      p.x = Math.random() * width;
-    }
-    if (p.x < 0) p.x = width;
-    if (p.x > width) p.x = 0;
   }
 }
 
 function drawSkyAndBackdrop() {
   const { width, height } = game;
+  const level = LEVELS[game.currentLevelIndex];
 
-  // Deep twilight sky gradient
   const skyGrad = ctx.createLinearGradient(0, 0, 0, GROUND_Y);
-  skyGrad.addColorStop(0, "#0b131e");
-  skyGrad.addColorStop(0.55, "#172a33");
-  skyGrad.addColorStop(1, "#2a413e");
+  skyGrad.addColorStop(0, level.skyTop);
+  skyGrad.addColorStop(0.55, level.skyMid);
+  skyGrad.addColorStop(1, level.skyBot);
   ctx.fillStyle = skyGrad;
   ctx.fillRect(0, 0, width, height);
 
-  // Pale moon / celestial glow
   const moonX = 760;
   const moonY = 105;
   const moonGlow = ctx.createRadialGradient(moonX, moonY, 8, moonX, moonY, 130);
@@ -156,7 +373,6 @@ function drawSkyAndBackdrop() {
   ctx.arc(moonX, moonY, 22, 0, Math.PI * 2);
   ctx.fill();
 
-  // Distant temple silhouettes
   ctx.fillStyle = "#132229";
   ctx.beginPath();
   ctx.moveTo(0, GROUND_Y);
@@ -207,12 +423,8 @@ function drawRuins() {
     if (r.type === "pillar") {
       ctx.fillStyle = "#273736";
       ctx.fillRect(r.x, GROUND_Y - r.h, r.w, r.h);
-
-      // Stone highlight edge
       ctx.fillStyle = "#3a4f4c";
       ctx.fillRect(r.x, GROUND_Y - r.h, 6, r.h);
-
-      // Cracks / moss
       ctx.fillStyle = "#3c5e49";
       ctx.fillRect(r.x - 2, GROUND_Y - r.h + 18, r.w + 4, 8);
       if (r.broken) {
@@ -229,10 +441,8 @@ function drawRuins() {
       ctx.fillStyle = "#243332";
       ctx.fillRect(r.x, GROUND_Y - r.h, pillarW, r.h);
       ctx.fillRect(r.x + r.w - pillarW, GROUND_Y - r.h, pillarW, r.h);
-      // Lintel
       ctx.fillStyle = "#2f4341";
       ctx.fillRect(r.x - 10, GROUND_Y - r.h - 24, r.w + 20, 28);
-      // Hanging moss
       ctx.fillStyle = "#3b5d47";
       ctx.fillRect(r.x + 12, GROUND_Y - r.h + 4, 14, 24);
       ctx.fillRect(r.x + r.w - 38, GROUND_Y - r.h + 4, 10, 32);
@@ -250,6 +460,135 @@ function drawRuins() {
   }
 }
 
+function drawGroundAndMist() {
+  const { width, height } = game;
+
+  const groundGrad = ctx.createLinearGradient(0, GROUND_Y, 0, height);
+  groundGrad.addColorStop(0, "#1d2c27");
+  groundGrad.addColorStop(1, "#0d1512");
+  ctx.fillStyle = groundGrad;
+  ctx.fillRect(0, GROUND_Y, width, height - GROUND_Y);
+
+  ctx.fillStyle = "#345240";
+  ctx.fillRect(0, GROUND_Y, width, 4);
+
+  const mistGrad = ctx.createLinearGradient(0, GROUND_Y - 36, 0, GROUND_Y + 12);
+  mistGrad.addColorStop(0, "rgba(126, 179, 174, 0)");
+  mistGrad.addColorStop(1, "rgba(126, 179, 174, 0.14)");
+  ctx.fillStyle = mistGrad;
+  ctx.fillRect(0, GROUND_Y - 36, width, 48);
+}
+
+function drawParticles() {
+  for (const p of game.particles) {
+    ctx.fillStyle = `rgba(214, 238, 224, ${p.alpha})`;
+    ctx.beginPath();
+    ctx.arc(p.x, p.y, p.radius, 0, Math.PI * 2);
+    ctx.fill();
+  }
+}
+
+function drawButtons() {
+  ctx.textAlign = "center";
+  game.buttons.forEach((btn, idx) => {
+    const selected = idx === game.selectedIndex;
+
+    ctx.fillStyle = selected ? "rgba(38, 59, 54, 0.92)" : "rgba(15, 25, 32, 0.82)";
+    ctx.fillRect(btn.x, btn.y, btn.w, btn.h);
+
+    ctx.strokeStyle = selected ? "#f2c166" : "rgba(126, 179, 174, 0.45)";
+    ctx.lineWidth = selected ? 2 : 1;
+    ctx.strokeRect(btn.x, btn.y, btn.w, btn.h);
+
+    ctx.fillStyle = selected ? "#f2c166" : "#e8f0eb";
+    ctx.font = "600 16px Georgia, serif";
+    const textY = btn.sublabel ? btn.y + 23 : btn.y + btn.h / 2 + 6;
+    ctx.fillText(btn.label, btn.x + btn.w / 2, textY);
+
+    if (btn.sublabel) {
+      ctx.fillStyle = "#9cb3a8";
+      ctx.font = "12px system-ui, sans-serif";
+      ctx.fillText(btn.sublabel, btn.x + btn.w / 2, btn.y + 42);
+    }
+  });
+  ctx.textAlign = "left";
+}
+
+function drawMenuOverlay() {
+  const cx = game.width / 2;
+
+  // Subtle dark vignette for menu readability
+  ctx.fillStyle = "rgba(8, 14, 20, 0.45)";
+  ctx.fillRect(0, 0, game.width, game.height);
+
+  ctx.textAlign = "center";
+
+  if (game.screen === "title") {
+    ctx.fillStyle = "#f2c166";
+    ctx.font = "700 42px Georgia, serif";
+    ctx.fillText("ENVIRONMENTAL STORY", cx, 130);
+
+    ctx.fillStyle = "#9cb3a8";
+    ctx.font = "italic 16px Georgia, serif";
+    ctx.fillText("Echoes of an Abandoned Ancient World", cx, 165);
+
+    ctx.fillStyle = "rgba(156, 179, 168, 0.7)";
+    ctx.font = "12px system-ui, sans-serif";
+    ctx.fillText("Navigate with Arrow Keys / Mouse  •  Enter or Click to Select", cx, 495);
+  } else if (game.screen === "levels") {
+    ctx.fillStyle = "#f2c166";
+    ctx.font = "700 30px Georgia, serif";
+    ctx.fillText("Select Region", cx, 105);
+
+    ctx.fillStyle = "#9cb3a8";
+    ctx.font = "14px system-ui, sans-serif";
+    ctx.fillText("Choose a forgotten ruin to explore", cx, 135);
+  } else if (game.screen === "instructions") {
+    ctx.fillStyle = "#f2c166";
+    ctx.font = "700 30px Georgia, serif";
+    ctx.fillText("Instructions", cx, 110);
+
+    ctx.fillStyle = "rgba(15, 25, 32, 0.85)";
+    ctx.fillRect(cx - 260, 145, 520, 225);
+    ctx.strokeStyle = "rgba(126, 179, 174, 0.45)";
+    ctx.strokeRect(cx - 260, 145, 520, 225);
+
+    ctx.fillStyle = "#e8f0eb";
+    ctx.font = "16px system-ui, sans-serif";
+    const lines = [
+      "Move Left / Right:  A / D  or  Left / Right Arrows",
+      "Recall Hidden Memory:  E  or  Space (near glowing pedestals)",
+      "Return to Title Menu:  Escape",
+      "",
+      "Explore the ruins and uncover all 3 memories in each region.",
+    ];
+    lines.forEach((line, i) => {
+      ctx.fillText(line, cx, 195 + i * 34);
+    });
+  } else if (game.screen === "credits") {
+    ctx.fillStyle = "#f2c166";
+    ctx.font = "700 30px Georgia, serif";
+    ctx.fillText("Credits", cx, 110);
+
+    ctx.fillStyle = "rgba(15, 25, 32, 0.85)";
+    ctx.fillRect(cx - 240, 155, 480, 200);
+    ctx.strokeStyle = "rgba(126, 179, 174, 0.45)";
+    ctx.strokeRect(cx - 240, 155, 480, 200);
+
+    ctx.fillStyle = "#e8f0eb";
+    ctx.font = "16px Georgia, serif";
+    ctx.fillText("Environmental Story", cx, 205);
+    ctx.fillStyle = "#9cb3a8";
+    ctx.font = "14px system-ui, sans-serif";
+    ctx.fillText("Built with HTML5 Canvas & Vanilla JavaScript", cx, 240);
+    ctx.fillText("Design, Atmosphere & Worldbuilding", cx, 280);
+    ctx.fillText("2026", cx, 315);
+  }
+
+  ctx.textAlign = "left";
+  drawButtons();
+}
+
 function drawMemories() {
   const nearby = getNearbyMemory();
 
@@ -257,11 +596,9 @@ function drawMemories() {
     const pulse = 0.75 + Math.sin(game.elapsed * 3 + m.id) * 0.25;
     const color = m.discovered ? "109, 227, 214" : "242, 193, 102";
 
-    // Pedestal
     ctx.fillStyle = "#314442";
     ctx.fillRect(m.x - 12, GROUND_Y - 18, 24, 18);
 
-    // Ethereal glow
     const glow = ctx.createRadialGradient(m.x, m.y - 14, 2, m.x, m.y - 14, 34);
     glow.addColorStop(0, `rgba(${color}, ${0.7 * pulse})`);
     glow.addColorStop(1, `rgba(${color}, 0)`);
@@ -270,13 +607,11 @@ function drawMemories() {
     ctx.arc(m.x, m.y - 14, 34, 0, Math.PI * 2);
     ctx.fill();
 
-    // Floating rune orb
     ctx.fillStyle = `rgba(${color}, 0.95)`;
     ctx.beginPath();
     ctx.arc(m.x, m.y - 14 + Math.sin(game.elapsed * 2.5 + m.id) * 3, 5, 0, Math.PI * 2);
     ctx.fill();
 
-    // Interaction prompt
     if (nearby === m && game.activeMemory !== m) {
       ctx.fillStyle = "rgba(11, 19, 30, 0.8)";
       ctx.fillRect(m.x - 54, m.y - 58, 108, 24);
@@ -292,35 +627,12 @@ function drawMemories() {
   }
 }
 
-function drawGroundAndMist() {
-  const { width, height } = game;
-
-  // Ground
-  const groundGrad = ctx.createLinearGradient(0, GROUND_Y, 0, height);
-  groundGrad.addColorStop(0, "#1d2c27");
-  groundGrad.addColorStop(1, "#0d1512");
-  ctx.fillStyle = groundGrad;
-  ctx.fillRect(0, GROUND_Y, width, height - GROUND_Y);
-
-  // Mossy top edge
-  ctx.fillStyle = "#345240";
-  ctx.fillRect(0, GROUND_Y, width, 4);
-
-  // Low ground mist
-  const mistGrad = ctx.createLinearGradient(0, GROUND_Y - 36, 0, GROUND_Y + 12);
-  mistGrad.addColorStop(0, "rgba(126, 179, 174, 0)");
-  mistGrad.addColorStop(1, "rgba(126, 179, 174, 0.14)");
-  ctx.fillStyle = mistGrad;
-  ctx.fillRect(0, GROUND_Y - 36, width, 48);
-}
-
 function drawPlayer() {
   const { player, elapsed } = game;
   const bob = player.walking ? Math.abs(Math.sin(elapsed * 10)) * 2.5 : 0;
   const px = player.x;
   const py = player.y - bob;
 
-  // Warm lantern aura
   const lanternX = px + (player.facing > 0 ? player.width + 4 : -4);
   const lanternY = py + 20;
   const aura = ctx.createRadialGradient(lanternX, lanternY, 4, lanternX, lanternY, 85);
@@ -331,7 +643,6 @@ function drawPlayer() {
   ctx.arc(lanternX, lanternY, 85, 0, Math.PI * 2);
   ctx.fill();
 
-  // Cloaked explorer silhouette
   ctx.fillStyle = "#141d21";
   ctx.beginPath();
   ctx.moveTo(px + player.width / 2, py);
@@ -340,39 +651,29 @@ function drawPlayer() {
   ctx.closePath();
   ctx.fill();
 
-  // Hood / head
   ctx.fillStyle = "#1d292e";
   ctx.beginPath();
   ctx.arc(px + player.width / 2, py + 9, 8, 0, Math.PI * 2);
   ctx.fill();
 
-  // Lantern core
   ctx.fillStyle = "#f2c166";
   ctx.beginPath();
   ctx.arc(lanternX, lanternY, 3, 0, Math.PI * 2);
   ctx.fill();
 }
 
-function drawParticles() {
-  for (const p of game.particles) {
-    ctx.fillStyle = `rgba(214, 238, 224, ${p.alpha})`;
-    ctx.beginPath();
-    ctx.arc(p.x, p.y, p.radius, 0, Math.PI * 2);
-    ctx.fill();
-  }
-}
-
 function drawHUD() {
+  const level = LEVELS[game.currentLevelIndex];
   const discoveredCount = game.memories.filter((m) => m.discovered).length;
 
   ctx.fillStyle = "#e8f0eb";
   ctx.font = "600 18px Georgia, serif";
-  ctx.fillText("Environmental Story", 24, 34);
+  ctx.fillText(`${level.name}`, 24, 34);
 
   ctx.fillStyle = "#9cb3a8";
   ctx.font = "13px system-ui, sans-serif";
   ctx.fillText(
-    `Memories recalled: ${discoveredCount} / ${game.memories.length}   |   Move: A/D or Arrows   |   Recall: E`,
+    `Memories: ${discoveredCount} / ${game.memories.length}   |   Move: A/D or Arrows   |   Recall: E   |   Menu: Esc`,
     24,
     56
   );
@@ -403,10 +704,15 @@ function render() {
   drawLightShafts();
   drawRuins();
   drawGroundAndMist();
-  drawMemories();
-  drawPlayer();
   drawParticles();
-  drawHUD();
+
+  if (game.screen === "playing") {
+    drawMemories();
+    drawPlayer();
+    drawHUD();
+  } else {
+    drawMenuOverlay();
+  }
 }
 
 function gameLoop(timestamp) {
@@ -423,9 +729,12 @@ function gameLoop(timestamp) {
 
 function init() {
   game.particles = createParticles(42);
+  switchScreen("title");
 
   window.addEventListener("keydown", handleKeyDown);
   window.addEventListener("keyup", handleKeyUp);
+  canvas.addEventListener("mousemove", handleMouseMove);
+  canvas.addEventListener("click", handleMouseClick);
 
   game.running = true;
   game.lastTime = performance.now();
