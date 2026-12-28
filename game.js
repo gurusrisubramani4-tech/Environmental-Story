@@ -138,6 +138,40 @@ const game = {
   },
   particles: [],
   memories: [],
+  interactables: [
+    {
+      id: "table",
+      x: 262,
+      y: GROUND_Y - 48,
+      title: "Keeper's Study Table",
+      text: "Leather-bound journals and a tarnished brass astrolabe, left open as if someone just stepped away.",
+      prompt: "Press E to inspect",
+    },
+    {
+      id: "photos",
+      x: 548,
+      y: GROUND_Y - 140,
+      title: "Faded Photographs",
+      text: "Sepia portraits of the last expedition team standing beneath the arched gate.",
+      prompt: "Press E to inspect",
+    },
+    {
+      id: "amphora",
+      x: 604,
+      y: GROUND_Y - 18,
+      title: "Shattered Amphora",
+      text: "Broken terracotta shards—dry dust clings to the inside, untouched for centuries.",
+      prompt: "Press E to inspect",
+    },
+    {
+      id: "idol",
+      x: 758,
+      y: GROUND_Y - 44,
+      title: "Cyan Stone Idol",
+      text: "A carved relic humming with faint bioluminescence, warm to the touch.",
+      prompt: "Press E to inspect",
+    },
+  ],
   colliders: [
     { type: "wall", x: 355, y: GROUND_Y - 52, w: 34, h: 52 },
     { type: "furniture", x: 430, y: GROUND_Y - 28, w: 58, h: 28 },
@@ -245,9 +279,16 @@ function switchScreen(screenName) {
   game.buttons = getScreenButtons();
 }
 
-function getNearbyMemory() {
+function getNearbyInteractable() {
   const playerCenter = game.player.x + game.player.width / 2;
-  return game.memories.find((m) => Math.abs(playerCenter - m.x) < 48) || null;
+
+  const nearbyMemory = game.memories.find((m) => Math.abs(playerCenter - m.x) < 44);
+  if (nearbyMemory) return { item: nearbyMemory, isMemory: true };
+
+  const nearbyObject = game.interactables.find((obj) => Math.abs(playerCenter - obj.x) < 42);
+  if (nearbyObject) return { item: nearbyObject, isMemory: false };
+
+  return null;
 }
 
 function handleKeyDown(event) {
@@ -275,10 +316,12 @@ function handleKeyDown(event) {
   }
 
   if (event.code === "KeyE" || event.code === "Space") {
-    const nearby = getNearbyMemory();
+    const nearby = getNearbyInteractable();
     if (nearby) {
-      nearby.discovered = true;
-      game.activeMemory = nearby;
+      if (nearby.isMemory) {
+        nearby.item.discovered = true;
+      }
+      game.activeMemory = nearby.item;
     } else if (game.activeMemory) {
       game.activeMemory = null;
     }
@@ -424,7 +467,8 @@ function update(dt) {
     player.vy = 0;
   }
 
-  if (game.activeMemory && getNearbyMemory() !== game.activeMemory) {
+  const nearby = getNearbyInteractable();
+  if (game.activeMemory && (!nearby || nearby.item !== game.activeMemory)) {
     game.activeMemory = null;
   }
 }
@@ -826,7 +870,7 @@ function drawColliders() {
 }
 
 function drawMemories() {
-  const nearby = getNearbyMemory();
+  const nearby = getNearbyInteractable();
 
   for (const m of game.memories) {
     const pulse = 0.75 + Math.sin(game.elapsed * 3 + m.id) * 0.25;
@@ -847,19 +891,24 @@ function drawMemories() {
     ctx.beginPath();
     ctx.arc(m.x, m.y - 14 + Math.sin(game.elapsed * 2.5 + m.id) * 3, 5, 0, Math.PI * 2);
     ctx.fill();
+  }
 
-    if (nearby === m && game.activeMemory !== m) {
-      ctx.fillStyle = "rgba(11, 19, 30, 0.8)";
-      ctx.fillRect(m.x - 54, m.y - 58, 108, 24);
-      ctx.strokeStyle = `rgba(${color}, 0.65)`;
-      ctx.strokeRect(m.x - 54, m.y - 58, 108, 24);
+  // Display interaction prompt for any nearby memory or environmental object
+  if (nearby && game.activeMemory !== nearby.item) {
+    const target = nearby.item;
+    const label = nearby.isMemory ? "Press E to recall" : target.prompt;
+    const promptY = nearby.isMemory ? target.y - 58 : target.y - 26;
 
-      ctx.fillStyle = "#e8f0eb";
-      ctx.font = "12px system-ui, sans-serif";
-      ctx.textAlign = "center";
-      ctx.fillText("Press E to recall", m.x, m.y - 42);
-      ctx.textAlign = "left";
-    }
+    ctx.fillStyle = "rgba(11, 19, 30, 0.85)";
+    ctx.fillRect(target.x - 62, promptY, 124, 24);
+    ctx.strokeStyle = nearby.isMemory ? "rgba(242, 193, 102, 0.7)" : "rgba(109, 227, 214, 0.7)";
+    ctx.strokeRect(target.x - 62, promptY, 124, 24);
+
+    ctx.fillStyle = "#e8f0eb";
+    ctx.font = "12px system-ui, sans-serif";
+    ctx.textAlign = "center";
+    ctx.fillText(label, target.x, promptY + 16);
+    ctx.textAlign = "left";
   }
 }
 
