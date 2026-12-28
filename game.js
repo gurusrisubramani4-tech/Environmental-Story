@@ -89,6 +89,7 @@ const LEVELS = [
     id: 2,
     name: "Whispering Aqueduct",
     subtitle: "Mist-veiled arches & fallen cisterns",
+    timeLimit: 60,
     skyTop: "#0e1120",
     skyMid: "#1d263b",
     skyBot: "#2b3d47",
@@ -264,6 +265,8 @@ const game = {
   currentLevelIndex: 0,
   unlockedLevels: 1,
   levelCompleted: false,
+  levelFailed: false,
+  timeRemaining: null,
   score: 0,
   journalOpen: false,
   keys: new Set(),
@@ -328,6 +331,8 @@ function loadLevel(index) {
   game.activeMemory = null;
   game.journalOpen = false;
   game.levelCompleted = false;
+  game.levelFailed = false;
+  game.timeRemaining = level.timeLimit ?? null;
   game.score = 0;
   game.player.x = 90;
   game.player.y = GROUND_Y - game.player.height;
@@ -455,6 +460,13 @@ function handleKeyDown(event) {
 
   if (game.journalOpen) return;
 
+  if (game.levelFailed && (event.code === "Enter" || event.code === "KeyR")) {
+    loadLevel(game.currentLevelIndex);
+    return;
+  }
+
+  if (game.levelFailed) return;
+
   if (game.levelCompleted && event.code === "Enter") {
     if (game.currentLevelIndex + 1 < LEVELS.length) {
       loadLevel(game.currentLevelIndex + 1);
@@ -557,7 +569,15 @@ function update(dt) {
     if (p.x > game.width) p.x = 0;
   }
 
-  if (game.screen !== "playing" || game.journalOpen) return;
+  if (game.screen !== "playing" || game.journalOpen || game.levelFailed) return;
+
+  if (game.timeRemaining !== null && !game.levelCompleted) {
+    game.timeRemaining = Math.max(0, game.timeRemaining - dt);
+    if (game.timeRemaining <= 0) {
+      game.levelFailed = true;
+      return;
+    }
+  }
 
   const { player, keys, width, colliders } = game;
 
@@ -1255,6 +1275,27 @@ function drawHUD() {
   ctx.font = "600 18px Georgia, serif";
   ctx.fillText(`${level.name}`, 24, 32);
 
+  // Countdown timer & low-time warning effects (Level 2)
+  if (game.timeRemaining !== null) {
+    const secs = Math.ceil(game.timeRemaining);
+    const isLow = secs <= 15 && secs > 0;
+    const pulse = 0.55 + Math.abs(Math.sin(game.elapsed * 6)) * 0.45;
+
+    if (isLow) {
+      ctx.save();
+      ctx.strokeStyle = `rgba(255, 92, 92, ${0.45 * pulse})`;
+      ctx.lineWidth = 10;
+      ctx.strokeRect(5, 5, game.width - 10, game.height - 10);
+      ctx.restore();
+    }
+
+    ctx.textAlign = "center";
+    ctx.fillStyle = isLow ? `rgba(255, 107, 107, ${pulse})` : "#f2c166";
+    ctx.font = "700 18px Georgia, serif";
+    ctx.fillText(`Time: ${secs}s`, game.width / 2, 32);
+    ctx.textAlign = "left";
+  }
+
   // Score & Completion Progress Bar (top right)
   ctx.textAlign = "right";
   ctx.fillStyle = "#f2c166";
@@ -1365,6 +1406,38 @@ function drawHUD() {
       cx,
       boxY + 88
     );
+    ctx.textAlign = "left";
+  }
+
+  if (game.levelFailed) {
+    const cx = game.width / 2;
+    const boxW = 460;
+    const boxH = 120;
+    const boxX = cx - boxW / 2;
+    const boxY = game.height / 2 - boxH / 2;
+
+    ctx.fillStyle = "rgba(8, 12, 18, 0.72)";
+    ctx.fillRect(0, 0, game.width, game.height);
+
+    ctx.fillStyle = "rgba(18, 14, 18, 0.96)";
+    ctx.fillRect(boxX, boxY, boxW, boxH);
+    ctx.strokeStyle = "#ff6b6b";
+    ctx.lineWidth = 2;
+    ctx.strokeRect(boxX, boxY, boxW, boxH);
+    ctx.lineWidth = 1;
+
+    ctx.textAlign = "center";
+    ctx.fillStyle = "#ff6b6b";
+    ctx.font = "700 22px Georgia, serif";
+    ctx.fillText("Time Expired — Lost in the Ruins", cx, boxY + 40);
+
+    ctx.fillStyle = "#e8f0eb";
+    ctx.font = "14px system-ui, sans-serif";
+    ctx.fillText("The aqueduct's shifting stones sealed the passage.", cx, boxY + 68);
+
+    ctx.fillStyle = "#f2c166";
+    ctx.font = "600 13px system-ui, sans-serif";
+    ctx.fillText("Press R or Enter to Retry  •  Esc for Menu", cx, boxY + 96);
     ctx.textAlign = "left";
   }
 }
