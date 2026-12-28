@@ -117,6 +117,8 @@ const game = {
   screen: "title", // "title" | "levels" | "instructions" | "credits" | "playing"
   selectedIndex: 0,
   currentLevelIndex: 0,
+  unlockedLevels: 1,
+  levelCompleted: false,
   score: 0,
   journalOpen: false,
   keys: new Set(),
@@ -218,6 +220,7 @@ function loadLevel(index) {
   game.interactables.forEach((o) => (o.discovered = false));
   game.activeMemory = null;
   game.journalOpen = false;
+  game.levelCompleted = false;
   game.score = 0;
   game.player.x = 90;
   game.player.y = GROUND_Y - game.player.height;
@@ -250,15 +253,21 @@ function getScreenButtons() {
     const h = 54;
     const startY = 165;
     const gap = 16;
-    const list = LEVELS.map((lvl, idx) => ({
-      label: `${lvl.id}. ${lvl.name}`,
-      sublabel: lvl.subtitle,
-      x: cx - w / 2,
-      y: startY + idx * (h + gap),
-      w,
-      h,
-      action: () => loadLevel(idx),
-    }));
+    const list = LEVELS.map((lvl, idx) => {
+      const unlocked = idx < game.unlockedLevels;
+      return {
+        label: unlocked ? `${lvl.id}. ${lvl.name}` : `${lvl.id}. ${lvl.name} (Locked)`,
+        sublabel: unlocked ? lvl.subtitle : "Complete the previous region to unlock",
+        x: cx - w / 2,
+        y: startY + idx * (h + gap),
+        w,
+        h,
+        disabled: !unlocked,
+        action: () => {
+          if (unlocked) loadLevel(idx);
+        },
+      };
+    });
     list.push({
       label: "Back to Title",
       x: cx - 100,
@@ -339,6 +348,15 @@ function handleKeyDown(event) {
 
   if (game.journalOpen) return;
 
+  if (game.levelCompleted && event.code === "Enter") {
+    if (game.currentLevelIndex + 1 < LEVELS.length) {
+      loadLevel(game.currentLevelIndex + 1);
+    } else {
+      switchScreen("title");
+    }
+    return;
+  }
+
   if (event.code === "KeyE" || event.code === "Space") {
     const nearby = getNearbyInteractable();
     if (nearby) {
@@ -348,6 +366,13 @@ function handleKeyDown(event) {
         if (!nearby.item.discovered) {
           nearby.item.discovered = true;
           game.score += nearby.isMemory ? 100 : 50;
+
+          const allMemories = game.memories.every((m) => m.discovered);
+          const allFragments = game.interactables.every((o) => o.discovered);
+          if (allMemories && allFragments) {
+            game.levelCompleted = true;
+            game.unlockedLevels = Math.max(game.unlockedLevels, game.currentLevelIndex + 2);
+          }
         }
         game.activeMemory = nearby.item;
       }
@@ -647,16 +672,24 @@ function drawParticles() {
 function drawButtons() {
   ctx.textAlign = "center";
   game.buttons.forEach((btn, idx) => {
-    const selected = idx === game.selectedIndex;
+    const selected = idx === game.selectedIndex && !btn.disabled;
 
-    ctx.fillStyle = selected ? "rgba(38, 59, 54, 0.92)" : "rgba(15, 25, 32, 0.82)";
+    ctx.fillStyle = btn.disabled
+      ? "rgba(15, 22, 26, 0.55)"
+      : selected
+        ? "rgba(38, 59, 54, 0.92)"
+        : "rgba(15, 25, 32, 0.82)";
     ctx.fillRect(btn.x, btn.y, btn.w, btn.h);
 
-    ctx.strokeStyle = selected ? "#f2c166" : "rgba(126, 179, 174, 0.45)";
+    ctx.strokeStyle = btn.disabled
+      ? "rgba(126, 179, 174, 0.2)"
+      : selected
+        ? "#f2c166"
+        : "rgba(126, 179, 174, 0.45)";
     ctx.lineWidth = selected ? 2 : 1;
     ctx.strokeRect(btn.x, btn.y, btn.w, btn.h);
 
-    ctx.fillStyle = selected ? "#f2c166" : "#e8f0eb";
+    ctx.fillStyle = btn.disabled ? "#62756e" : selected ? "#f2c166" : "#e8f0eb";
     ctx.font = "600 16px Georgia, serif";
     const textY = btn.sublabel ? btn.y + 23 : btn.y + btn.h / 2 + 6;
     ctx.fillText(btn.label, btn.x + btn.w / 2, textY);
@@ -1140,6 +1173,46 @@ function drawHUD() {
     ctx.font = "11px system-ui, sans-serif";
     ctx.textAlign = "right";
     ctx.fillText("Press E or walk away to close", boxX + boxW - 16, boxY + boxH - 10);
+    ctx.textAlign = "left";
+  }
+
+  if (game.levelCompleted && !game.journalOpen) {
+    const cx = game.width / 2;
+    const boxW = 460;
+    const boxH = 110;
+    const boxX = cx - boxW / 2;
+    const boxY = game.height - 145;
+
+    ctx.fillStyle = "rgba(10, 18, 26, 0.94)";
+    ctx.fillRect(boxX, boxY, boxW, boxH);
+    ctx.strokeStyle = "#6de3d6";
+    ctx.lineWidth = 2;
+    ctx.strokeRect(boxX, boxY, boxW, boxH);
+    ctx.lineWidth = 1;
+
+    ctx.textAlign = "center";
+    ctx.fillStyle = "#6de3d6";
+    ctx.font = "700 18px Georgia, serif";
+    ctx.fillText("Region Complete — All Fragments Discovered!", cx, boxY + 34);
+
+    const hasNext = game.currentLevelIndex + 1 < LEVELS.length;
+    ctx.fillStyle = "#e8f0eb";
+    ctx.font = "14px system-ui, sans-serif";
+    ctx.fillText(
+      hasNext
+        ? `Unlocked: ${LEVELS[game.currentLevelIndex + 1].name}`
+        : "You have uncovered every echo in the ancient ruins!",
+      cx,
+      boxY + 62
+    );
+
+    ctx.fillStyle = "#f2c166";
+    ctx.font = "600 13px system-ui, sans-serif";
+    ctx.fillText(
+      hasNext ? "Press Enter to continue to the next region" : "Press Enter to return to Title",
+      cx,
+      boxY + 88
+    );
     ctx.textAlign = "left";
   }
 }
