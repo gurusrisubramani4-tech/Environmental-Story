@@ -95,9 +95,9 @@ const LEVELS = [
     colliders: [
       { type: "block", x: 200, y: GROUND_Y - 44, w: 64, h: 44 },
       { type: "wall", x: 310, y: GROUND_Y - 88, w: 46, h: 88 },
-      { type: "furniture", x: 430, y: GROUND_Y - 52, w: 80, h: 52 },
+      { type: "furniture", x: 430, y: GROUND_Y - 52, w: 80, h: 52, motion: { axis: "y", range: 34, speed: 1.6, phase: 0 } },
       { type: "block", x: 580, y: GROUND_Y - 96, w: 72, h: 96 },
-      { type: "wall", x: 720, y: GROUND_Y - 56, w: 44, h: 56 },
+      { type: "wall", x: 720, y: GROUND_Y - 56, w: 44, h: 56, motion: { axis: "x", range: 48, speed: 1.3, phase: 1.2 } },
     ],
     interactables: [
       {
@@ -134,6 +134,7 @@ const LEVELS = [
         id: "plaque",
         x: 742,
         y: GROUND_Y - 60,
+        attachedColliderIndex: 4,
         category: "HIDDEN FRAGMENT",
         title: "Aqueduct Plaque",
         text: "Chiseled in weathered bronze: 'Built by the Seventh Guild so no traveler would thirst.'",
@@ -178,8 +179,8 @@ const LEVELS = [
     colliders: [
       { type: "block", x: 190, y: GROUND_Y - 46, w: 60, h: 46 },
       { type: "wall", x: 320, y: GROUND_Y - 94, w: 50, h: 94 },
-      { type: "block", x: 460, y: GROUND_Y - 58, w: 70, h: 58 },
-      { type: "wall", x: 620, y: GROUND_Y - 104, w: 54, h: 104 },
+      { type: "block", x: 460, y: GROUND_Y - 58, w: 70, h: 58, motion: { axis: "y", range: 38, speed: 1.8, phase: 0.7 } },
+      { type: "wall", x: 620, y: GROUND_Y - 104, w: 54, h: 104, motion: { axis: "x", range: 52, speed: 1.4, phase: 2.1 } },
     ],
     interactables: [
       {
@@ -317,7 +318,13 @@ function loadLevel(index) {
   const level = LEVELS[index];
   game.memories = level.memories.map((m) => ({ ...m, discovered: false }));
   game.interactables = level.interactables.map((o) => ({ ...o, discovered: false }));
-  game.colliders = level.colliders.map((c) => ({ ...c }));
+  game.colliders = level.colliders.map((c) => ({
+    ...c,
+    baseX: c.x,
+    baseY: c.y,
+    dx: 0,
+    dy: 0,
+  }));
   game.activeMemory = null;
   game.journalOpen = false;
   game.levelCompleted = false;
@@ -553,6 +560,46 @@ function update(dt) {
   if (game.screen !== "playing" || game.journalOpen) return;
 
   const { player, keys, width, colliders } = game;
+
+  // Update moving platforms & shifting walls
+  for (const obj of colliders) {
+    if (!obj.motion) continue;
+    const prevX = obj.x;
+    const prevY = obj.y;
+    const offset = Math.sin(game.elapsed * obj.motion.speed + obj.motion.phase) * obj.motion.range;
+
+    if (obj.motion.axis === "x") {
+      obj.x = obj.baseX + offset;
+    } else if (obj.motion.axis === "y") {
+      obj.y = obj.baseY + offset;
+    }
+
+    obj.dx = obj.x - prevX;
+    obj.dy = obj.y - prevY;
+
+    // Carry player if standing on top of this moving platform
+    const onTop =
+      Math.abs(player.y + player.height - prevY) <= 4 &&
+      player.x + player.width > prevX &&
+      player.x < prevX + obj.w;
+
+    if (onTop) {
+      player.x += obj.dx;
+      player.y += obj.dy;
+    }
+  }
+
+  // Update environmental objects attached to moving geometry
+  for (const item of game.interactables) {
+    if (item.attachedColliderIndex !== undefined) {
+      const host = colliders[item.attachedColliderIndex];
+      if (host) {
+        item.x += host.dx;
+        item.y += host.dy;
+      }
+    }
+  }
+
   let move = 0;
   if (keys.has("ArrowLeft") || keys.has("KeyA")) move -= 1;
   if (keys.has("ArrowRight") || keys.has("KeyD")) move += 1;
@@ -1025,8 +1072,13 @@ function drawColliders() {
       // Weathered stone block
       ctx.fillStyle = "#2d3e3c";
       ctx.fillRect(obj.x, obj.y, obj.w, obj.h);
-      ctx.strokeStyle = "#415956";
+      ctx.strokeStyle = obj.motion ? "rgba(109, 227, 214, 0.7)" : "#415956";
       ctx.strokeRect(obj.x, obj.y, obj.w, obj.h);
+    }
+
+    if (obj.motion) {
+      ctx.fillStyle = "rgba(109, 227, 214, 0.55)";
+      ctx.fillRect(obj.x + 4, obj.y + 2, obj.w - 8, 2);
     }
   }
 }
