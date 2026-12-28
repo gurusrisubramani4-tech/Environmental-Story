@@ -672,6 +672,133 @@ function drawMenuOverlay() {
   drawButtons();
 }
 
+function drawRoomDetails() {
+  const { width } = game;
+
+  // Back stone wall with arched window opening
+  ctx.fillStyle = "rgba(18, 28, 32, 0.72)";
+  ctx.fillRect(0, 120, width, GROUND_Y - 120);
+
+  // Tall arched window revealing the moonlit sky
+  ctx.save();
+  ctx.beginPath();
+  ctx.arc(760, 210, 56, Math.PI, 0);
+  ctx.lineTo(816, 360);
+  ctx.lineTo(704, 360);
+  ctx.closePath();
+  ctx.clip();
+  ctx.clearRect(700, 150, 120, 215);
+  drawSkyAndBackdrop();
+  drawLightShafts();
+  ctx.restore();
+
+  // Window frame
+  ctx.strokeStyle = "#3a4f4c";
+  ctx.lineWidth = 4;
+  ctx.beginPath();
+  ctx.arc(760, 210, 56, Math.PI, 0);
+  ctx.lineTo(816, 360);
+  ctx.lineTo(704, 360);
+  ctx.closePath();
+  ctx.stroke();
+  ctx.lineWidth = 1;
+
+  // Framed Paintings on the back wall
+  // Painting 1: Ancient Star Chart
+  ctx.fillStyle = "#3b2c22";
+  ctx.fillRect(195, 190, 84, 62);
+  ctx.fillStyle = "#162630";
+  ctx.fillRect(201, 196, 72, 50);
+  ctx.fillStyle = "#f2c166";
+  ctx.beginPath();
+  ctx.arc(237, 221, 12, 0, Math.PI * 2);
+  ctx.strokeStyle = "rgba(242, 193, 102, 0.5)";
+  ctx.stroke();
+  ctx.fillRect(220, 208, 2, 2);
+  ctx.fillRect(254, 232, 2, 2);
+
+  // Painting 2: Slightly tilted landscape
+  ctx.save();
+  ctx.translate(340, 205);
+  ctx.rotate(-0.05);
+  ctx.fillStyle = "#3b2c22";
+  ctx.fillRect(0, 0, 72, 54);
+  ctx.fillStyle = "#223832";
+  ctx.fillRect(5, 5, 62, 44);
+  ctx.fillStyle = "#486b5a";
+  ctx.beginPath();
+  ctx.moveTo(5, 49);
+  ctx.lineTo(25, 24);
+  ctx.lineTo(44, 38);
+  ctx.lineTo(67, 20);
+  ctx.lineTo(67, 49);
+  ctx.closePath();
+  ctx.fill();
+  ctx.restore();
+
+  // Faded Photographs pinned to a wooden board
+  ctx.fillStyle = "#2e241d";
+  ctx.fillRect(500, 210, 96, 68);
+  ctx.fillStyle = "#c9b38c"; // Sepia photo 1
+  ctx.fillRect(510, 220, 32, 40);
+  ctx.fillStyle = "#6e5a44";
+  ctx.fillRect(515, 226, 22, 24);
+  ctx.fillStyle = "#d4c098"; // Sepia photo 2
+  ctx.fillRect(552, 224, 34, 32);
+  ctx.fillStyle = "#7a634b";
+  ctx.fillRect(557, 229, 24, 18);
+
+  // Study Table (foreground-left) with Books & Photographs
+  const tableX = 210;
+  const tableY = GROUND_Y - 38;
+  ctx.fillStyle = "#4a3525";
+  ctx.fillRect(tableX, tableY, 105, 8);
+  ctx.fillStyle = "#362519";
+  ctx.fillRect(tableX + 8, tableY + 8, 8, 30);
+  ctx.fillRect(tableX + 89, tableY + 8, 8, 30);
+
+  // Stacked Books on the table
+  ctx.fillStyle = "#7a3b3b";
+  ctx.fillRect(tableX + 14, tableY - 7, 26, 7);
+  ctx.fillStyle = "#3b5949";
+  ctx.fillRect(tableX + 16, tableY - 13, 22, 6);
+  ctx.fillStyle = "#8c6d3b";
+  ctx.fillRect(tableX + 18, tableY - 18, 18, 5);
+
+  // Ancient Artifact: Brass Astrolabe on the table
+  ctx.strokeStyle = "#f2c166";
+  ctx.lineWidth = 2;
+  ctx.beginPath();
+  ctx.arc(tableX + 74, tableY - 12, 10, 0, Math.PI * 2);
+  ctx.stroke();
+  ctx.beginPath();
+  ctx.moveTo(tableX + 74, tableY - 2);
+  ctx.lineTo(tableX + 74, tableY + 1);
+  ctx.stroke();
+  ctx.lineWidth = 1;
+
+  // Broken Objects: Shattered Amphora & Rubble on the floor
+  ctx.fillStyle = "#6e4b3a";
+  ctx.beginPath();
+  ctx.moveTo(590, GROUND_Y);
+  ctx.lineTo(598, GROUND_Y - 14);
+  ctx.lineTo(610, GROUND_Y - 10);
+  ctx.lineTo(616, GROUND_Y);
+  ctx.closePath();
+  ctx.fill();
+  // Scattered shards
+  ctx.fillRect(622, GROUND_Y - 4, 7, 4);
+  ctx.fillRect(578, GROUND_Y - 3, 6, 3);
+
+  // Ancient Artifact: Stone Idol on a side pedestal
+  ctx.fillStyle = "#3a4f4c";
+  ctx.fillRect(745, GROUND_Y - 26, 26, 26);
+  ctx.fillStyle = "#6de3d6";
+  ctx.beginPath();
+  ctx.arc(758, GROUND_Y - 34, 6, 0, Math.PI * 2);
+  ctx.fill();
+}
+
 function drawColliders() {
   for (const obj of game.colliders) {
     if (obj.type === "wall") {
@@ -880,6 +1007,7 @@ function render() {
   drawParticles();
 
   if (game.screen === "playing") {
+    drawRoomDetails();
     drawColliders();
     drawMemories();
     drawPlayer();
