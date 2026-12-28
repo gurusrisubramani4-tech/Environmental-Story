@@ -272,6 +272,9 @@ const game = {
   levelFailed: false,
   timeRemaining: null,
   score: 0,
+  transitionAlpha: 1,
+  muted: false,
+  burstParticles: [],
   journalOpen: false,
   keys: new Set(),
   activeMemory: null,
@@ -338,6 +341,8 @@ function loadLevel(index) {
   game.levelFailed = false;
   game.timeRemaining = level.timeLimit ?? null;
   game.score = 0;
+  game.transitionAlpha = 1;
+  game.burstParticles = [];
   game.player.x = 90;
   game.player.y = GROUND_Y - game.player.height;
   game.player.vx = 0;
@@ -414,7 +419,92 @@ function getScreenButtons() {
 function switchScreen(screenName) {
   game.screen = screenName;
   game.selectedIndex = 0;
+  game.transitionAlpha = 0.85;
   game.buttons = getScreenButtons();
+}
+
+// --- Web Audio API: Ambient Adventure Music & Sound Effects ---
+const audio = {
+  ctx: null,
+  musicTimer: null,
+  step: 0,
+};
+
+function initAudio() {
+  if (!audio.ctx) {
+    const AudioCtx = window.AudioContext || window.webkitAudioContext;
+    if (!AudioCtx) return;
+    audio.ctx = new AudioCtx();
+    startAmbientMusic();
+  } else if (audio.ctx.state === "suspended") {
+    audio.ctx.resume();
+  }
+}
+
+function playTone(freq, duration, type = "sine", volume = 0.08, delay = 0) {
+  if (!audio.ctx || game.muted) return;
+  const now = audio.ctx.currentTime + delay;
+  const osc = audio.ctx.createOscillator();
+  const gain = audio.ctx.createGain();
+  osc.type = type;
+  osc.frequency.setValueAtTime(freq, now);
+
+  gain.gain.setValueAtTime(0.001, now);
+  gain.gain.exponentialRampToValueAtTime(volume, now + 0.03);
+  gain.gain.exponentialRampToValueAtTime(0.001, now + duration);
+
+  osc.connect(gain);
+  gain.connect(audio.ctx.destination);
+  osc.start(now);
+  osc.stop(now + duration + 0.02);
+}
+
+function playSound(kind) {
+  if (kind === "memory") {
+    playTone(523.25, 0.35, "sine", 0.09, 0);
+    playTone(659.25, 0.45, "sine", 0.08, 0.09);
+  } else if (kind === "fragment") {
+    playTone(587.33, 0.25, "triangle", 0.08, 0);
+    playTone(880, 0.35, "sine", 0.06, 0.07);
+  } else if (kind === "clue") {
+    playTone(196, 0.22, "triangle", 0.08, 0);
+  } else if (kind === "complete") {
+    playTone(440, 0.3, "sine", 0.09, 0);
+    playTone(554.37, 0.3, "sine", 0.09, 0.12);
+    playTone(659.25, 0.55, "sine", 0.1, 0.24);
+  } else if (kind === "jump") {
+    playTone(260, 0.12, "sine", 0.04, 0);
+  }
+}
+
+function startAmbientMusic() {
+  if (audio.musicTimer) return;
+  const notes = [146.83, 220.0, 261.63, 293.66, 329.63, 261.63, 220.0, 174.61];
+  audio.musicTimer = setInterval(() => {
+    if (!audio.ctx || game.muted || audio.ctx.state !== "running") return;
+    const freq = notes[audio.step % notes.length];
+    playTone(freq, 1.4, "sine", 0.03, 0);
+    if (audio.step % 4 === 0) {
+      playTone(freq * 0.5, 2.2, "triangle", 0.025, 0);
+    }
+    audio.step++;
+  }, 950);
+}
+
+function spawnBurst(x, y, color) {
+  for (let i = 0; i < 16; i++) {
+    const angle = (Math.PI * 2 * i) / 16 + Math.random() * 0.3;
+    const speed = 35 + Math.random() * 65;
+    game.burstParticles.push({
+      x,
+      y,
+      vx: Math.cos(angle) * speed,
+      vy: Math.sin(angle) * speed - 20,
+      life: 0.7 + Math.random() * 0.4,
+      maxLife: 1.1,
+      color,
+    });
+  }
 }
 
 function getNearbyInteractable() {
@@ -430,7 +520,13 @@ function getNearbyInteractable() {
 }
 
 function handleKeyDown(event) {
+  initAudio();
   game.keys.add(event.code);
+
+  if (event.code === "KeyM") {
+    game.muted = !game.muted;
+    return;
+  }
 
   if (game.screen !== "playing") {
     const buttons = game.buttons;
@@ -496,6 +592,7 @@ function handleKeyDown(event) {
               title: `${item.title} (Sealed)`,
               text: item.clueHint,
             };
+            playSound("clue");
             return;
           }
         }
@@ -505,11 +602,15 @@ function handleKeyDown(event) {
           const bonus = item.requiresClueId ? 150 : nearby.isMemory ? 100 : 50;
           game.score += bonus;
 
+          playSound(nearby.isMemory ? "memory" : "fragment");
+          spawnBurst(item.x, item.y - 10, nearby.isMemory ? "242, 193, 102" : "109, 227, 214");
+
           const allMemories = game.memories.every((m) => m.discovered);
           const allFragments = game.interactables.every((o) => o.discovered);
           if (allMemories && allFragments) {
             game.levelCompleted = true;
             game.unlockedLevels = Math.max(game.unlockedLevels, game.currentLevelIndex + 2);
+            playSound("complete");
           }
         }
         game.activeMemory = item;
@@ -552,6 +653,7 @@ function handleMouseMove(event) {
 }
 
 function handleMouseClick(event) {
+  initAudio();
   if (game.screen === "playing") return;
 
   const pos = getCanvasCoords(event);
@@ -574,6 +676,17 @@ function rectsOverlap(a, b) {
 
 function update(dt) {
   game.elapsed += dt;
+  if (game.transitionAlpha > 0) {
+    game.transitionAlpha = Math.max(0, game.transitionAlpha - dt * 1.8);
+  }
+
+  for (let i = game.burstParticles.length - 1; i >= 0; i--) {
+    const bp = game.burstParticles[i];
+    bp.x += bp.vx * dt;
+    bp.y += bp.vy * dt;
+    bp.life -= dt;
+    if (bp.life <= 0) game.burstParticles.splice(i, 1);
+  }
 
   // Update floating spores / dust motes on all screens
   for (const p of game.particles) {
@@ -676,6 +789,7 @@ function update(dt) {
   if ((keys.has("ArrowUp") || keys.has("KeyW")) && player.grounded) {
     player.vy = player.jumpForce;
     player.grounded = false;
+    playSound("jump");
   }
 
   player.vy += player.gravity * dt;
@@ -851,6 +965,14 @@ function drawParticles() {
     ctx.fillStyle = `rgba(214, 238, 224, ${p.alpha})`;
     ctx.beginPath();
     ctx.arc(p.x, p.y, p.radius, 0, Math.PI * 2);
+    ctx.fill();
+  }
+
+  for (const bp of game.burstParticles) {
+    const alpha = Math.max(0, bp.life / bp.maxLife);
+    ctx.fillStyle = `rgba(${bp.color}, ${alpha})`;
+    ctx.beginPath();
+    ctx.arc(bp.x, bp.y, 2.5, 0, Math.PI * 2);
     ctx.fill();
   }
 }
@@ -1119,6 +1241,21 @@ function drawColliders() {
       ctx.fillStyle = "rgba(109, 227, 214, 0.55)";
       ctx.fillRect(obj.x + 4, obj.y + 2, obj.w - 8, 2);
     }
+  }
+}
+
+function drawInteractableHighlights() {
+  for (const obj of game.interactables) {
+    if (obj.discovered) continue;
+    const pulse = 0.45 + Math.sin(game.elapsed * 3.2 + obj.x) * 0.25;
+    const color = obj.requiresClueId ? "242, 193, 102" : "109, 227, 214";
+    const glow = ctx.createRadialGradient(obj.x, obj.y, 2, obj.x, obj.y, 28);
+    glow.addColorStop(0, `rgba(${color}, ${0.5 * pulse})`);
+    glow.addColorStop(1, `rgba(${color}, 0)`);
+    ctx.fillStyle = glow;
+    ctx.beginPath();
+    ctx.arc(obj.x, obj.y, 28, 0, Math.PI * 2);
+    ctx.fill();
   }
 }
 
@@ -1536,6 +1673,7 @@ function render() {
   if (game.screen === "playing") {
     drawRoomDetails();
     drawColliders();
+    drawInteractableHighlights();
     drawMemories();
     drawPlayer();
     drawHUD();
@@ -1544,6 +1682,11 @@ function render() {
     }
   } else {
     drawMenuOverlay();
+  }
+
+  if (game.transitionAlpha > 0) {
+    ctx.fillStyle = `rgba(8, 14, 20, ${game.transitionAlpha})`;
+    ctx.fillRect(0, 0, game.width, game.height);
   }
 }
 
