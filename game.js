@@ -117,6 +117,8 @@ const game = {
   screen: "title", // "title" | "levels" | "instructions" | "credits" | "playing"
   selectedIndex: 0,
   currentLevelIndex: 0,
+  score: 0,
+  journalOpen: false,
   keys: new Set(),
   activeMemory: null,
   buttons: [],
@@ -213,8 +215,11 @@ function loadLevel(index) {
   game.currentLevelIndex = index;
   const level = LEVELS[index];
   game.memories = level.memories.map((m) => ({ ...m, discovered: false }));
+  game.interactables.forEach((o) => (o.discovered = false));
   game.activeMemory = null;
-  game.player.x = 110;
+  game.journalOpen = false;
+  game.score = 0;
+  game.player.x = 90;
   game.player.y = GROUND_Y - game.player.height;
   game.player.vx = 0;
   game.player.vy = 0;
@@ -319,9 +324,20 @@ function handleKeyDown(event) {
   }
 
   if (event.code === "Escape") {
-    switchScreen("title");
+    if (game.journalOpen) {
+      game.journalOpen = false;
+    } else {
+      switchScreen("title");
+    }
     return;
   }
+
+  if (event.code === "KeyJ") {
+    game.journalOpen = !game.journalOpen;
+    return;
+  }
+
+  if (game.journalOpen) return;
 
   if (event.code === "KeyE" || event.code === "Space") {
     const nearby = getNearbyInteractable();
@@ -329,7 +345,10 @@ function handleKeyDown(event) {
       if (game.activeMemory === nearby.item) {
         game.activeMemory = null;
       } else {
-        nearby.item.discovered = true;
+        if (!nearby.item.discovered) {
+          nearby.item.discovered = true;
+          game.score += nearby.isMemory ? 100 : 50;
+        }
         game.activeMemory = nearby.item;
       }
     } else if (game.activeMemory) {
@@ -406,7 +425,7 @@ function update(dt) {
     if (p.x > game.width) p.x = 0;
   }
 
-  if (game.screen !== "playing") return;
+  if (game.screen !== "playing" || game.journalOpen) return;
 
   const { player, keys, width, colliders } = game;
   let move = 0;
@@ -1043,20 +1062,45 @@ function drawHUD() {
   const level = LEVELS[game.currentLevelIndex];
   const discoveredMemories = game.memories.filter((m) => m.discovered).length;
   const discoveredFragments = game.interactables.filter((o) => o.discovered).length;
+  const totalItems = game.memories.length + game.interactables.length;
+  const discoveredTotal = discoveredMemories + discoveredFragments;
+  const completionPct = Math.round((discoveredTotal / totalItems) * 100);
 
   ctx.fillStyle = "#e8f0eb";
   ctx.font = "600 18px Georgia, serif";
-  ctx.fillText(`${level.name}`, 24, 34);
+  ctx.fillText(`${level.name}`, 24, 32);
+
+  // Score & Completion Progress Bar (top right)
+  ctx.textAlign = "right";
+  ctx.fillStyle = "#f2c166";
+  ctx.font = "600 15px Georgia, serif";
+  ctx.fillText(`Score: ${game.score} pts`, game.width - 24, 30);
+
+  const barW = 160;
+  const barH = 8;
+  const barX = game.width - 24 - barW;
+  const barY = 40;
+  ctx.fillStyle = "rgba(15, 25, 32, 0.85)";
+  ctx.fillRect(barX, barY, barW, barH);
+  ctx.fillStyle = "#6de3d6";
+  ctx.fillRect(barX, barY, (barW * completionPct) / 100, barH);
+  ctx.strokeStyle = "rgba(126, 179, 174, 0.5)";
+  ctx.strokeRect(barX, barY, barW, barH);
+
+  ctx.fillStyle = "#9cb3a8";
+  ctx.font = "12px system-ui, sans-serif";
+  ctx.fillText(`Completion: ${completionPct}%`, game.width - 24, 64);
+  ctx.textAlign = "left";
 
   ctx.fillStyle = "#9cb3a8";
   ctx.font = "13px system-ui, sans-serif";
   ctx.fillText(
-    `Memories: ${discoveredMemories}/${game.memories.length}  •  Fragments: ${discoveredFragments}/${game.interactables.length}  |  Move: A/D  •  Interact: E  •  Menu: Esc`,
+    `Memories: ${discoveredMemories}/${game.memories.length}  •  Fragments: ${discoveredFragments}/${game.interactables.length}  |  Move: A/D  •  Interact: E  •  Journal: J  •  Menu: Esc`,
     24,
-    56
+    54
   );
 
-  if (game.activeMemory) {
+  if (game.activeMemory && !game.journalOpen) {
     const boxW = 600;
     const boxX = (game.width - boxW) / 2;
     const boxY = 78;
@@ -1100,6 +1144,71 @@ function drawHUD() {
   }
 }
 
+function drawJournal() {
+  const cx = game.width / 2;
+  const panelW = 720;
+  const panelH = 420;
+  const panelX = cx - panelW / 2;
+  const panelY = 60;
+
+  ctx.fillStyle = "rgba(8, 14, 20, 0.78)";
+  ctx.fillRect(0, 0, game.width, game.height);
+
+  ctx.fillStyle = "rgba(13, 21, 28, 0.96)";
+  ctx.fillRect(panelX, panelY, panelW, panelH);
+  ctx.strokeStyle = "rgba(242, 193, 102, 0.75)";
+  ctx.lineWidth = 2;
+  ctx.strokeRect(panelX, panelY, panelW, panelH);
+  ctx.lineWidth = 1;
+
+  ctx.fillStyle = "#f2c166";
+  ctx.font = "700 24px Georgia, serif";
+  ctx.textAlign = "center";
+  ctx.fillText("Story Journal", cx, panelY + 38);
+
+  const entries = [
+    ...game.memories.filter((m) => m.discovered).map((m) => ({ ...m, category: "ANCIENT MEMORY" })),
+    ...game.interactables.filter((o) => o.discovered),
+  ];
+
+  ctx.textAlign = "left";
+  if (entries.length === 0) {
+    ctx.fillStyle = "#9cb3a8";
+    ctx.font = "italic 15px Georgia, serif";
+    ctx.textAlign = "center";
+    ctx.fillText("No memories or story fragments discovered yet. Explore the ruins!", cx, panelY + 180);
+  } else {
+    let yOffset = panelY + 72;
+    for (const entry of entries.slice(0, 5)) {
+      ctx.fillStyle = "#6de3d6";
+      ctx.font = "600 10px system-ui, sans-serif";
+      ctx.fillText(entry.category, panelX + 28, yOffset);
+
+      ctx.fillStyle = "#f2c166";
+      ctx.font = "600 14px Georgia, serif";
+      ctx.fillText(entry.title, panelX + 145, yOffset);
+
+      ctx.fillStyle = "#d4e0da";
+      ctx.font = "12px system-ui, sans-serif";
+      const snippet = entry.text.length > 92 ? `${entry.text.slice(0, 89)}...` : entry.text;
+      ctx.fillText(snippet, panelX + 28, yOffset + 18);
+
+      yOffset += 56;
+    }
+    if (entries.length > 5) {
+      ctx.fillStyle = "#9cb3a8";
+      ctx.font = "italic 12px system-ui, sans-serif";
+      ctx.fillText(`+ ${entries.length - 5} more entries recorded`, panelX + 28, yOffset + 6);
+    }
+  }
+
+  ctx.fillStyle = "rgba(156, 179, 168, 0.85)";
+  ctx.font = "12px system-ui, sans-serif";
+  ctx.textAlign = "center";
+  ctx.fillText("Press J or Esc to close Journal", cx, panelY + panelH - 16);
+  ctx.textAlign = "left";
+}
+
 function render() {
   drawSkyAndBackdrop();
   drawLightShafts();
@@ -1113,6 +1222,9 @@ function render() {
     drawMemories();
     drawPlayer();
     drawHUD();
+    if (game.journalOpen) {
+      drawJournal();
+    }
   } else {
     drawMenuOverlay();
   }
