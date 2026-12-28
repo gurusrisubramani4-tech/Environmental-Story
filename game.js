@@ -125,9 +125,11 @@ const LEVELS = [
         id: "sundial",
         x: 616,
         y: GROUND_Y - 100,
-        category: "HIDDEN FRAGMENT",
+        requiresClueId: "floodgate",
+        clueHint: "The sundial's dial is locked. Inspect the Mossy Floodgate on the lower wall first.",
+        category: "STRATEGIC DISCOVERY",
         title: "Broken Sundial",
-        text: "Its gnomon is snapped in half, yet the shadow still aligns with the carved archway.",
+        text: "Using the floodgate's rusted key, the dial clicks open—revealing a hidden map of the Root-Bound Sanctum.",
         prompt: "Press E to inspect",
         discovered: false,
       },
@@ -218,9 +220,11 @@ const LEVELS = [
         id: "seal",
         x: 647,
         y: GROUND_Y - 108,
-        category: "HIDDEN FRAGMENT",
+        requiresClueId: "roots",
+        clueHint: "The Sanctum Seal is bound by ancient roots. Investigate the Ancient Canopy Roots first.",
+        category: "STRATEGIC DISCOVERY",
         title: "Sanctum Seal",
-        text: "The final emblem glows softly—your journey has rekindled the memory of the ruins.",
+        text: "With the keepers' secret spoken, the seal parts—your journey has rekindled the memory of the ruins.",
         prompt: "Press E to inspect",
         discovered: false,
       },
@@ -482,9 +486,24 @@ function handleKeyDown(event) {
       if (game.activeMemory === nearby.item) {
         game.activeMemory = null;
       } else {
-        if (!nearby.item.discovered) {
-          nearby.item.discovered = true;
-          game.score += nearby.isMemory ? 100 : 50;
+        const item = nearby.item;
+        // Multi-step clue check for sealed fragments
+        if (item.requiresClueId) {
+          const clue = game.interactables.find((o) => o.id === item.requiresClueId);
+          if (clue && !clue.discovered) {
+            game.activeMemory = {
+              category: "CLUE REQUIRED",
+              title: `${item.title} (Sealed)`,
+              text: item.clueHint,
+            };
+            return;
+          }
+        }
+
+        if (!item.discovered) {
+          item.discovered = true;
+          const bonus = item.requiresClueId ? 150 : nearby.isMemory ? 100 : 50;
+          game.score += bonus;
 
           const allMemories = game.memories.every((m) => m.discovered);
           const allFragments = game.interactables.every((o) => o.discovered);
@@ -493,7 +512,7 @@ function handleKeyDown(event) {
             game.unlockedLevels = Math.max(game.unlockedLevels, game.currentLevelIndex + 2);
           }
         }
-        game.activeMemory = nearby.item;
+        game.activeMemory = item;
       }
     } else if (game.activeMemory) {
       game.activeMemory = null;
