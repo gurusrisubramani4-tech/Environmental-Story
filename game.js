@@ -143,33 +143,41 @@ const game = {
       id: "table",
       x: 262,
       y: GROUND_Y - 48,
+      category: "HIDDEN FRAGMENT",
       title: "Keeper's Study Table",
-      text: "Leather-bound journals and a tarnished brass astrolabe, left open as if someone just stepped away.",
+      text: "Tucked inside the leather-bound journal is a torn page: 'The stars shifted three nights ago. We sealed the lower gate before the tide rose.'",
       prompt: "Press E to inspect",
+      discovered: false,
     },
     {
       id: "photos",
       x: 548,
       y: GROUND_Y - 140,
+      category: "HIDDEN FRAGMENT",
       title: "Faded Photographs",
-      text: "Sepia portraits of the last expedition team standing beneath the arched gate.",
+      text: "On the back of the sepia portrait, faded ink reads: 'Last expedition, Autumn. Only three of us returned from the Sunken Courtyard.'",
       prompt: "Press E to inspect",
+      discovered: false,
     },
     {
       id: "amphora",
       x: 604,
       y: GROUND_Y - 18,
+      category: "HIDDEN FRAGMENT",
       title: "Shattered Amphora",
-      text: "Broken terracotta shards—dry dust clings to the inside, untouched for centuries.",
+      text: "Among the terracotta shards lies a folded wax-sealed ribbon—an offering meant for safe passage across the silent halls.",
       prompt: "Press E to inspect",
+      discovered: false,
     },
     {
       id: "idol",
       x: 758,
       y: GROUND_Y - 44,
+      category: "HIDDEN FRAGMENT",
       title: "Cyan Stone Idol",
-      text: "A carved relic humming with faint bioluminescence, warm to the touch.",
+      text: "As your fingers brush the warm stone, a faint whisper echoes: 'Remember our names, traveler, and the ruins will guide you home.'",
       prompt: "Press E to inspect",
+      discovered: false,
     },
   ],
   colliders: [
@@ -318,10 +326,12 @@ function handleKeyDown(event) {
   if (event.code === "KeyE" || event.code === "Space") {
     const nearby = getNearbyInteractable();
     if (nearby) {
-      if (nearby.isMemory) {
+      if (game.activeMemory === nearby.item) {
+        game.activeMemory = null;
+      } else {
         nearby.item.discovered = true;
+        game.activeMemory = nearby.item;
       }
-      game.activeMemory = nearby.item;
     } else if (game.activeMemory) {
       game.activeMemory = null;
     }
@@ -1011,9 +1021,28 @@ function drawPlayer() {
   ctx.restore();
 }
 
+function wrapText(text, maxWidth) {
+  const words = text.split(" ");
+  const lines = [];
+  let currentLine = "";
+
+  for (const word of words) {
+    const testLine = currentLine ? `${currentLine} ${word}` : word;
+    if (ctx.measureText(testLine).width > maxWidth && currentLine) {
+      lines.push(currentLine);
+      currentLine = word;
+    } else {
+      currentLine = testLine;
+    }
+  }
+  if (currentLine) lines.push(currentLine);
+  return lines;
+}
+
 function drawHUD() {
   const level = LEVELS[game.currentLevelIndex];
-  const discoveredCount = game.memories.filter((m) => m.discovered).length;
+  const discoveredMemories = game.memories.filter((m) => m.discovered).length;
+  const discoveredFragments = game.interactables.filter((o) => o.discovered).length;
 
   ctx.fillStyle = "#e8f0eb";
   ctx.font = "600 18px Georgia, serif";
@@ -1022,29 +1051,52 @@ function drawHUD() {
   ctx.fillStyle = "#9cb3a8";
   ctx.font = "13px system-ui, sans-serif";
   ctx.fillText(
-    `Memories: ${discoveredCount} / ${game.memories.length}   |   Move: A/D or Arrows   |   Recall: E   |   Menu: Esc`,
+    `Memories: ${discoveredMemories}/${game.memories.length}  •  Fragments: ${discoveredFragments}/${game.interactables.length}  |  Move: A/D  •  Interact: E  •  Menu: Esc`,
     24,
     56
   );
 
   if (game.activeMemory) {
-    const boxW = 540;
-    const boxH = 84;
+    const boxW = 600;
     const boxX = (game.width - boxW) / 2;
-    const boxY = 82;
+    const boxY = 78;
 
-    ctx.fillStyle = "rgba(11, 19, 30, 0.86)";
+    ctx.font = "14px system-ui, sans-serif";
+    const lines = wrapText(game.activeMemory.text, boxW - 40);
+    const boxH = 74 + lines.length * 20;
+
+    // Panel background & border
+    ctx.fillStyle = "rgba(10, 17, 26, 0.92)";
     ctx.fillRect(boxX, boxY, boxW, boxH);
-    ctx.strokeStyle = "rgba(242, 193, 102, 0.65)";
+    ctx.strokeStyle = "rgba(242, 193, 102, 0.75)";
+    ctx.lineWidth = 1.5;
     ctx.strokeRect(boxX, boxY, boxW, boxH);
+    ctx.lineWidth = 1;
 
+    // Category badge
+    const badge = game.activeMemory.category || "ANCIENT MEMORY";
+    ctx.fillStyle = "#6de3d6";
+    ctx.font = "600 11px system-ui, sans-serif";
+    ctx.fillText(badge, boxX + 20, boxY + 22);
+
+    // Title
     ctx.fillStyle = "#f2c166";
-    ctx.font = "600 15px Georgia, serif";
-    ctx.fillText(game.activeMemory.title, boxX + 18, boxY + 28);
+    ctx.font = "600 16px Georgia, serif";
+    ctx.fillText(game.activeMemory.title, boxX + 20, boxY + 44);
 
+    // Wrapped story text
     ctx.fillStyle = "#e8f0eb";
     ctx.font = "14px system-ui, sans-serif";
-    ctx.fillText(game.activeMemory.text, boxX + 18, boxY + 54);
+    lines.forEach((line, i) => {
+      ctx.fillText(line, boxX + 20, boxY + 68 + i * 20);
+    });
+
+    // Close hint
+    ctx.fillStyle = "rgba(156, 179, 168, 0.8)";
+    ctx.font = "11px system-ui, sans-serif";
+    ctx.textAlign = "right";
+    ctx.fillText("Press E or walk away to close", boxX + boxW - 16, boxY + boxH - 10);
+    ctx.textAlign = "left";
   }
 }
 
